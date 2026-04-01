@@ -1,0 +1,53 @@
+const { JWT_SECRET_KEY } = require("@config/env.config");
+const Responses = require("@constant/responses");
+const jwt = require("jsonwebtoken");
+const responses = new Responses();
+
+const client=require("@config/redis.config")
+const Authenticated = async (req, res, next) => {
+  try {
+    const authHeader = req.headers["authorization"];
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res
+        .status(400)
+        .json(responses.bad_request_error("Unauthorized", null));
+    }
+
+    const token = authHeader.split(" ")[1];
+    const decoded = jwt.verify(token, JWT_SECRET_KEY, { complete: true });
+    const payload = decoded.payload;
+    const jti = payload.jti;
+    const currentTime=Math.floor(Date.now()/1000)
+    const ttl=payload.exp-currentTime
+    req.ttl=ttl
+    
+    const isBlackListed = await client.get(`bl_access:${jti}`);
+    if (isBlackListed) {
+      return res
+        .status(401)
+        .json(responses.bad_request_error("Token blacklisted", null));
+    }
+    req.user = payload;
+    req.jti = jti;
+    req.token = token;
+    next();
+  } catch (error) {
+    console.error("Auth middleware error:", error);
+
+    if (error.name === "TokenExpiredError") {
+      return res
+        .status(401)
+        .json(responses.server_error_response("JWT token expired"));
+    } else if (error.name === "JsonWebTokenError") {
+      return res
+        .status(401)
+        .json(responses.server_error_response("Invalid JWT token"));
+    } else {
+      return res
+        .status(500)
+        .json(responses.server_error_response("Internal server error"));
+    }
+  }
+};
+
+module.exports = { Authenticated };

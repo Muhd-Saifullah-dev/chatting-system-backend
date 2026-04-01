@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@app/*": ["src/*"],
+      "@config/*": ["src/config/*"],
+      "@services/*":["src/api/v1/services/*"],
+      "@constant/*":["src/constant/*"],
+      "@middleware/*":["src/api/v1/middleware/*"]
+    }
+  }
+}
