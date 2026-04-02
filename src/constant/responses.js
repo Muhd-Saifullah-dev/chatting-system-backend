@@ -107,6 +107,7 @@ class Responses {
     data: null,
     message: error,
   });
+ 
 }
 
 module.exports = Responses;

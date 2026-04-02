@@ -19,7 +19,6 @@ const signup = async (req, res, next) => {
       email,
       password,
     });
-    await user.save();
 
     const { accessToken, refreshToken } = await issueAuthTokens(user);
 
@@ -40,18 +39,21 @@ const signup = async (req, res, next) => {
 const refresh_access_token = async (req, res, next) => {
   try {
     const refreshToken = req.cookies.refresh_token;
+
     if (!refreshToken) {
       return res
         .status(401)
         .json(
-          responses.bad_request_error(
-            "refresh token is missing please login again",
+          responses.unauthorized_error(
+            "Refresh token is missing. Please login again.",
+            null,
           ),
         );
     }
+
     let decoded;
     try {
-      decoded = jwt.verify(refresh_token, JWT_SECRET_KEY, { complete: true });
+      decoded = jwt.verify(refreshToken, JWT_SECRET_KEY, { complete: true });
     } catch (error) {
       return res
         .status(401)
@@ -63,23 +65,47 @@ const refresh_access_token = async (req, res, next) => {
         );
     }
 
-    const refreshJti = decoded.payload.jti;
+    const payload = decoded.payload;
+
+    if (payload.type !== "refresh") {
+      return res
+        .status(401)
+        .json(responses.unauthorized_error("Invalid token type", null));
+    }
+
+    const refreshJti = payload.jti;
+    const userId = payload.userId;
+    const tokenVersion = payload.tokenVersion;
+
     console.log(refreshJti, "refreshJti");
-    const userId = decoded.payload.userId;
 
     const storedUserId = await client.get(`refresh:${refreshJti}`);
-    if (!storedUserId || storedUserId !== userId) {
+
+    if (!storedUserId || storedUserId !== String(userId)) {
       return res
         .status(401)
         .json(responses.unauthorized_error("Refresh token revoked", null));
     }
 
     const user = await User.findById(userId);
+
     if (!user) {
       return res
         .status(404)
         .json(responses.not_found_error("User not found", null));
     }
+
+    if (user.tokenVersion !== tokenVersion) {
+      return res
+        .status(401)
+        .json(
+          responses.unauthorized_error(
+            "Session expired. Please login again.",
+            null,
+          ),
+        );
+    }
+
     const {
       accessToken,
       refreshToken: newRefreshToken,
@@ -88,7 +114,15 @@ const refresh_access_token = async (req, res, next) => {
     } = await issueAuthTokens(user);
 
     await client.del(`refresh:${refreshJti}`);
-    await client.srem(`user_refresh_token:${userId}`, refreshJti);
+    await client.srem(`user_refresh_tokens:${userId}`, refreshJti);
+
+    await client.set(
+      `refresh:${newRefreshJti}`,
+      String(userId),
+      "EX",
+      7 * 24 * 60 * 60,
+    );
+    await client.sadd(`user_refresh_tokens:${userId}`, newRefreshJti);
 
     res.cookie("refresh_token", newRefreshToken, {
       httpOnly: true,
@@ -105,7 +139,7 @@ const refresh_access_token = async (req, res, next) => {
           "Access token rotated successfully",
         ),
       );
-  } catch (err) {
+  } catch (error) {
     console.error("Error rotating access token:", error);
     next(error);
   }
@@ -139,6 +173,9 @@ const logoutAlldevice = async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const accessToken = req.token;
+    await User.findByIdAndUpdate(userId, {
+      $inc: { tokenVersion: 1 },
+    });
     const refreshJtis = await client.smembers(`user_refresh_token:${userId}`);
     if (refreshJtis > 0) {
       const pipeline = client.multi();

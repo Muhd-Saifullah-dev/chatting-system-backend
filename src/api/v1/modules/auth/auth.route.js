@@ -9,9 +9,9 @@ const {
 
 const authRoute = require("express").Router();
 
-authRoute.post("/", signup);
+authRoute.post("/signup", signup);
 authRoute.post("/login", login);
-authRoute.get("/refresh-token", Authenticated, refresh_access_token);
+authRoute.post("/refresh-token", refresh_access_token);
 authRoute.get("/logout", Authenticated, logout);
 authRoute.get("/logout-all-device", Authenticated, logoutAlldevice);
 

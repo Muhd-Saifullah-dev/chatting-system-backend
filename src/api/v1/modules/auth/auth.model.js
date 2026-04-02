@@ -12,12 +12,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
-    trim:true
+    trim: true,
   },
   password: {
     type: String,
     required: true,
-    select:false
+    select: false,
   },
   first_name: {
     type: String,
@@ -45,14 +45,9 @@ const userSchema = new mongoose.Schema({
   },
 });
 
-userSchema.pre("save", async function (next) {
-  try {
-    if (!this.isModified("password")) return next();
-    this.password = await bcrypt.hash(this.password, 10);
-    next();
-  } catch (error) {
-    next(error);
-  }
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return next();
+  this.password = await bcrypt.hash(this.password, 10);
 });
 
 userSchema.methods.compare_password = async function (entered_password) {
@@ -75,7 +70,7 @@ userSchema.methods.generate_access_token = async function () {
   return { token, jti };
 };
 userSchema.methods.generate_refresh_token = function () {
-  const jti = uuidv4();
+  const jti = uuid();
 
   const payload = {
     userId: this._id,
@@ -83,7 +78,7 @@ userSchema.methods.generate_refresh_token = function () {
     type: "refresh",
   };
 
-  const token = jwt.sign(payload, JWT_REFRESH_SECRET_KEY, {
+  const token = jwt.sign(payload, JWT_SECRET_KEY, {
     expiresIn: REFRESH_EXPIRY,
     jwtid: jti,
   });
@@ -91,7 +86,6 @@ userSchema.methods.generate_refresh_token = function () {
   return { token, jti };
 };
 
+const User = mongoose.model("User", userSchema);
 
-const User= mongoose.model("User", userSchema);
-
-module.exports=User
+module.exports = User;
