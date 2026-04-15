@@ -48,6 +48,7 @@ const Authenticated = async (req, res, next) => {
         );
     }
     req.user = payload;
+    req.userId=payload.userId
     req.jti = jti;
     req.token = token;
     next();

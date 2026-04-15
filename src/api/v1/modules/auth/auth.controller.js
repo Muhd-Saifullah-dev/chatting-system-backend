@@ -218,8 +218,6 @@ const login = async (req, res, next) => {
   try {
     let { email, password } = req.body;
 
-    email = email?.toLowerCase().trim();
-
     if (!email || !password) {
       return res
         .status(400)
@@ -228,7 +226,7 @@ const login = async (req, res, next) => {
         );
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select("+password");
 
     if (!user) {
       return res
@@ -246,7 +244,11 @@ const login = async (req, res, next) => {
 
     const { accessToken, refreshToken } = await issueAuthTokens(user);
 
-    res.cookie("refresh_token", refreshToken, COOKIE_OPTIONS);
+    res.cookie("refresh_token", refreshToken, {
+      httpOnly: true,
+      secure: false,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
 
     return res
       .status(200)
@@ -257,10 +259,28 @@ const login = async (req, res, next) => {
   }
 };
 
+const get_user_info = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) {
+      return res
+        .status(400)
+        .json(responses.bad_request_error("User not found", null));
+    }
+    delete user.password;
+    return res
+      .status(200)
+      .json(responses.ok_response(user, "user fetched successfully"));
+  } catch (error) {
+    console.error("error in get my info", error);
+    next(error);
+  }
+};
 module.exports = {
   login,
   logoutAlldevice,
   signup,
   logout,
   refresh_access_token,
+  get_user_info,
 };
